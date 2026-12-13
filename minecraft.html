@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Mini Minecraft</title>
+  <style>
+    body { margin: 0; overflow: hidden; font-family: sans-serif; }
+    #crosshair {
+      position: fixed; top: 50%; left: 50%;
+      width: 14px; height: 14px;
+      margin: -7px 0 0 -7px;
+      color: white; font-size: 20px; font-weight: bold;
+      pointer-events: none; text-shadow: 1px 1px 2px black;
+    }
+    #instructions {
+      position: fixed; top: 10px; left: 10px;
+      background: rgba(0, 0, 0, 0.6); color: white;
+      padding: 12px; border-radius: 6px; font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div id="crosshair">+</div>
+  <div id="instructions">
+    <b>Click screen to play</b><br>
+    <b>W A S D</b> = Move | <b>Space</b> = Jump<br>
+    <b>Left Click</b> = Break Block | <b>Right Click</b> = Place Block<br>
+    <b>1, 2, 3</b> = Change Block Color (Grass, Dirt, Stone)
+  </div>
+
+  <!-- Load Three.js for 3D graphics -->
+  <script src="https://cloudflare.com"></script>
+  <script>
+    // Scene, Camera, Renderer
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87CEEB); // Sky blue
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    // Lighting
+    const light = new THREE.DirectionalLight(0xffffff, 1);
+    light.position.set(10, 20, 10);
+    scene.add(light);
+    scene.add(new THREE.AmbientLight(0x666666));
+
+    // Block Setup
+    const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+    const materials = [
+      new THREE.MeshLambertMaterial({ color: 0x4C9A2A }), // 1: Grass (Green)
+      new THREE.MeshLambertMaterial({ color: 0x8B5A2B }), // 2: Dirt (Brown)
+      new THREE.MeshLambertMaterial({ color: 0x808080 })  // 3: Stone (Gray)
+    ];
+    let currentMat = 0;
+    const blocks = [];
+
+    function addBlock(x, y, z, matIndex) {
+      const cube = new THREE.Mesh(boxGeo, materials[matIndex]);
+      cube.position.set(x, y, z);
+      scene.add(cube);
+      blocks.push(cube);
+    }
+
+    // Create 16x16 Ground Floor
+    for (let x = -8; x < 8; x++) {
+      for (let z = -8; z < 8; z++) {
+        addBlock(x, 0, z, 0);
+      }
+    }
+
+    // Player Movement & Controls
+    camera.position.set(0, 2, 5);
+    let yaw = 0, pitch = 0, velY = 0, onGround = false;
+    const keys = {};
+
+    document.addEventListener('keydown', e => {
+      keys[e.code] = true;
+      if (e.key === '1') currentMat = 0;
+      if (e.key === '2') currentMat = 1;
+      if (e.key === '3') currentMat = 2;
+    });
+    document.addEventListener('keyup', e => keys[e.code] = false);
+
+    // Lock Mouse Pointer
+    document.body.addEventListener('click', () => document.body.requestPointerLock());
+    document.addEventListener('mousemove', e => {
+      if (document.pointerLockElement === document.body) {
+        yaw -= e.movementX * 0.002;
+        pitch -= e.movementY * 0.002;
+        pitch = Math.max(-Math.PI / 2, Math.min(Math.PI / 2, pitch));
+      }
+    });
+
+    // Place and Break Blocks
+    const raycaster = new THREE.Raycaster();
+    window.addEventListener('mousedown', e => {
+      if (document.pointerLockElement !== document.body) return;
+      raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+      const hits = raycaster.intersectObjects(blocks);
+      if (hits.length > 0) {
+        const hit = hits[0];
+        if (e.button === 0) { // Left Click: Break
+          scene.remove(hit.object);
+          blocks.splice(blocks.indexOf(hit.object), 1);
+        } else if (e.button === 2) { // Right Click: Place
+          const pos = hit.object.position.clone().add(hit.face.normal);
+          addBlock(pos.x, pos.y, pos.z, currentMat);
+        }
+      }
+    });
+    window.addEventListener('contextmenu', e => e.preventDefault());
+
+    // Game Loop
+    function animate() {
+      requestAnimationFrame(animate);
+
+      // Rotate Camera
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = yaw;
+      camera.rotation.x = pitch;
+
+      // Move Player
+      const speed = 0.1;
+      const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+      const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+
+      if (keys['KeyW']) camera.position.addScaledVector(forward, speed);
+      if (keys['KeyS']) camera.position.addScaledVector(forward, -speed);
+      if (keys['KeyA']) camera.position.addScaledVector(right, -speed);
+      if (keys['KeyD']) camera.position.addScaledVector(right, speed);
+
+      // Gravity & Jumping
+      if (keys['Space'] && onGround) { velY = 0.15; onGround = false; }
+      velY -= 0.008;
+      camera.position.y += velY;
+
+      if (camera.position.y <= 2) {
+        camera.position.y = 2;
+        velY = 0;
+        onGround = true;
+      }
+
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
